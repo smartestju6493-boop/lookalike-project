@@ -2,15 +2,17 @@
 Elasticsearch에 영구 스토리지로 저장된 과거 메트릭 데이터를 조회하는 라우터 모듈.
 - 대시보드에서 시계열 차트를 렌더링하기 위해, 일정 기간 누적된 리소스 사용량(CPU, Memory)을 시계열 및 통계 형태로 제공함.
 """
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from typing import Optional, List, Dict
 from datetime import datetime, timedelta
 from ..core.elasticsearch_setup import get_es_client
 from ..config.logging import METRIC_INDEX_NAME
+from .auth import require_admin
 
 router = APIRouter(
     prefix="/api/metrics",
-    tags=["metric"]
+    tags=["metric"],
+    dependencies=[Depends(require_admin)],
 )
 
 es_client = get_es_client()

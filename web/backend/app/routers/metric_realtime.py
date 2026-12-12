@@ -2,14 +2,17 @@
 Docker 데몬을 통해 실시간 컨테이너 리소스를 조회하는 분리형 라우터 모듈.
 - Elasticsearch나 별도 수집 로직(Metric Collector)이 다운되거나 지연(Network Delay) 현상이 생길 경우에도 즉각적인 시스템 모니터링 수단을 확보하기 위해 구성됨.
 """
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from typing import List, Dict
 import docker
 import logging
 
+from .auth import require_admin
+
 router = APIRouter(
     prefix="/api/metrics",
-    tags=["metric"]
+    tags=["metric"],
+    dependencies=[Depends(require_admin)],
 )
 
 logger = logging.getLogger(__name__)

@@ -220,6 +220,27 @@ def _delete_admin_session(request: Request, response: Response):
     response.delete_cookie(key="admin_session_token", path="/")
 
 
+def require_admin(request: Request) -> dict:
+    """
+    관리자 전용 API 공통 가드 (FastAPI Depends용).
+    - 엔드포인트마다 세션 검사를 직접 작성하면 누락되기 쉬우므로, 라우터 단위 의존성으로 일괄 적용하기 위함.
+    - 어드민 페이지(`check_admin_access`)와 동일하게 `admin_session:` 네임스페이스 세션만 인정함.
+
+    Args:
+        request (Request): 어드민 쿠키가 포함된 HTTP 요청.
+
+    Returns:
+        dict: 검증된 관리자 세션 데이터.
+
+    Raises:
+        HTTPException: 관리자 세션이 없거나 유효하지 않은 경우 (401) 발생.
+    """
+    session = _get_admin_session(request)
+    if not session or not session.get("is_admin"):
+        raise HTTPException(status_code=401, detail="관리자 인증이 필요합니다")
+    return session
+
+
 def _user_row_to_dict(row: dict) -> dict:
     """DB 행을 세션 저장용 딕셔너리로 변환"""
     return {
@@ -654,17 +675,29 @@ def _parse_oauth_userinfo(provider: str, info: dict) -> tuple:
 # 사용자 정보 조회
 # ──────────────────────────────────────
 @router.get("/users/{user_id}", response_model=UserResponse)
-async def get_user(user_id: str):
+async def get_user(user_id: str, request: Request):
     """
     특정 1인의 상세 메타데이터를 RDBMS에서 꺼내 반환함.
     어드민 대시보드 내 유저 관리 탭 또는 회원의 마이페이지 상세에서 이용됨.
+    - user_id만으로 타인의 이메일이 조회되지 않도록 본인 또는 관리자만 허용.
 
     Args:
         user_id (str): 찾고자 하는 대상 PK.
+        request (Request): 본인/관리자 여부 확인용 세션 참조.
 
     Returns:
         UserResponse: Pydantic 포맷의 인증 객체.
+
+    Raises:
+        HTTPException: 본인도 관리자도 아닌 경우 (403) 발생.
     """
+    session = _get_session(request)
+    admin_session = _get_admin_session(request)
+    is_owner = bool(session and session.get("user_id") == user_id)
+    is_admin = bool(admin_session and admin_session.get("is_admin"))
+    if not (is_owner or is_admin):
+        raise HTTPException(status_code=403, detail="권한이 없습니다")
+
     try:
         with get_pg_cursor() as cur:
             cur.execute(

@@ -9,10 +9,11 @@ import psutil
 import docker
 from datetime import datetime, timedelta
 from typing import Dict, List, Any, Optional
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..config.admin import SYSTEM_CACHE_TTL, DB_CACHE_TTL, INFRA_CACHE_TTL
 from ..database import get_pg_cursor, get_redis, get_mongo_db
+from .auth import require_admin
 from ..models.admin import (
     SystemStatusResponse,
     DatabaseStatusResponse,
@@ -21,7 +22,8 @@ from ..models.admin import (
 )
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/admin", tags=["admin"])
+# 인프라·컨테이너 정보 노출 방지: 모든 엔드포인트에 관리자 세션 필수
+router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 # ──────────────────────────────────────
 # [성능 최적화] 인메모리 캐시 저장소
