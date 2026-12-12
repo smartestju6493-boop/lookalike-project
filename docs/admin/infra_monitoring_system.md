@@ -65,7 +65,7 @@ main.py  lifespan()
 Python 생태계 기반의 **FastAPI** 서버 내장 모듈이 시스템 호스트 및 서비스 상태를 실시간 수집함.
 
 *   `psutil`: CPU, Memory, Disk, Uptime 등 호스트 Bare-metal 리소스 직접 수집.
-*   `docker`: 호스트 Docker 소켓(`unix:///var/run/docker.sock`) 바이파이프 통신. 실행 중인 컨테이너 상태 정보 조회.
+*   `docker`: `DOCKER_HOST=tcp://docker-socket-proxy:2375`로 소켓 프록시 경유 통신. 컨테이너 목록·상태·stats·로그 조회와 재시작만 허용되고, 생성·exec·삭제·파일 읽기는 프록시에서 차단.
 *   `psycopg2`, `pymongo`, `redis-py`: 코어 DB의 활성 연결 수, 용량, 헬스 체크 상태를 동기 핑 테스트로 조회.
 
 ```text
