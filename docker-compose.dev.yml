@@ -1,0 +1,12 @@
+# ============================================================
+# 로컬 개발용 오버라이드 (운영 배포에는 사용하지 않음)
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+# - fastapi: 소스 마운트 + --reload로 코드 수정 즉시 반영
+# ※ 파일명을 docker-compose.override.yml로 바꾸지 말 것: 서버의 docker compose가 자동 적용함
+# ============================================================
+services:
+  fastapi:
+    volumes:
+      - ./web:/app/web
+    command: >
+      bash -c "python -m uvicorn web.backend.app.main:app --host 0.0.0.0 --port 8900 --reload"
