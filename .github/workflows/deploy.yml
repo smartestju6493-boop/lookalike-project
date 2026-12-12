@@ -4,14 +4,25 @@ on:
   push:
     branches: [ "main" ]
 
+# 배포가 겹치면 서버의 git/docker 상태가 꼬이므로 순차 실행
+concurrency:
+  group: deploy-gcp
+  cancel-in-progress: false
+
 jobs:
+  # 검사·테스트 통과 시에만 배포
+  check:
+    uses: ./.github/workflows/ci.yml
+
   deploy-gcp:
     name: GCP Compute Engine 배포
+    needs: check
     runs-on: ubuntu-latest
 
     steps:
     - name: GCP 접속 및 배포
-      uses: appleboy/ssh-action@master
+      # 서드파티 액션은 커밋 SHA로 고정 (@master는 저장소 변경 시 배포 서버 키가 노출될 수 있음)
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
       with:
         host: ${{ secrets.GCP_HOST }}
         username: ${{ secrets.GCP_USER }}
@@ -32,6 +43,16 @@ jobs:
           # 3. 권한 유지
           sudo chown -R root:lookalike-devs .
           sudo chmod -R 2775 .
+
+          # 3-1. .env는 그룹(lookalike-devs)만 읽기·쓰기, 기타 사용자 접근 차단
+          #      배포 계정이 그룹에 없으면 docker compose가 .env를 못 읽으므로 그때는 건너뜀
+          if [ -f .env ]; then
+            if id -nG | grep -qw lookalike-devs; then
+              sudo chmod 660 .env
+            else
+              echo "::warning::배포 계정이 lookalike-devs 그룹에 없어 .env 권한 축소를 건너뜀"
+            fi
+          fi
 
           # 4. 조건부 빌드 + 무중단 재시작
           # Dockerfile 또는 requirements 변경 시만 빌드, 그 외엔 up -d 만으로 반영
