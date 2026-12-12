@@ -106,7 +106,7 @@ def get_mongo_db():
     if _mongo_client is None:
         raise ConnectionError("MongoDB 클라이언트가 초기화되지 않았습니다")
     settings = get_settings()
-    return _mongo_client[settings.POSTGRES_DB]  # datadb
+    return _mongo_client[settings.MONGODB_DB or settings.POSTGRES_DB]
 
 
 # ========================

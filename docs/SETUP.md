@@ -21,14 +21,16 @@
 cp .env.example .env
 ```
 
-**[ 주요 코어 변수 명세 ]**
-- `APP_ENV`: 런타임 환경망 식별 지표 (`local` / `production`)
-- `POSTGRES_USER` / `POSTGRES_PASSWORD`: 코어 RDBMS 마스터 계정
-- `ADMIN_PASSWORD`: 시스템 웹 관리자 접근용 마스터키 패스워드
-- `MONGO_URI`: MongoDB 커넥션 통신선 DSN
-- `ELASTICSEARCH_URL`: 검색/로그 타겟 ES 도메인 `http://elasticsearch:9200`
-- `NAVER_CLIENT_ID` / `NAVER_CLIENT_SECRET`: 외부 데이터 크롤링 수집용 API 키페어
-- `SLACK_WEBHOOK_URL_LOCAL` / `PRODUCTION`: 시스템 모니터링 알림 타전 웹훅 도메인 인자
+**[ 주요 코어 변수 명세 ]** (전체 목록과 기본값은 `.env.example` 참고)
+- `APP_ENV`: 런타임 환경 (`development` / `production`). `production`이면 Slack 링크에 `APP_BASE_URL_PROD` 사용
+- `POSTGRES_USER` / `POSTGRES_PASSWORD`: 코어 RDBMS 계정 (Spark 잡·Airflow도 같은 값을 환경변수로 읽음)
+- `MONGODB_USER` / `MONGODB_PASSWORD`: MongoDB 계정 (`MONGO_URI`를 직접 지정하면 Spark 잡이 우선 사용)
+- `ADMIN_USERNAME` / `ADMIN_PASSWORD`: 웹 관리자 로그인 계정 (5분에 5회 실패 시 잠시 차단)
+- `SESSION_SECRET_KEY`: 세션 서명용 무작위 문자열
+- `NAVER_CLIENT_ID` / `NAVER_CLIENT_SECRET`: 네이버 **소셜 로그인** 앱 키
+- `X_NAVER_CLIENT_ID` / `X_NAVER_CLIENT_SECRET`: 네이버 **쇼핑 검색 API** 키 (최저가 수집)
+- `SLACK_WEBHOOK_URL`: 웹 에러 알림과 Airflow 태스크 실패 알림에 공통 사용
+- `BIND_ADDR`: 컨테이너 포트를 바인딩할 호스트 주소 (기본 `127.0.0.1`, 외부 공개는 Nginx만)
 
 ## 3. 도커 클러스터 통합 구동 (권장 컴포즈 방식)
 

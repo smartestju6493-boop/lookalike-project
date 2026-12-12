@@ -73,34 +73,38 @@
 ## 📁 프로젝트 구조
 
 ```text
-snap-match/
+lookalike-project/
+├── .github/workflows/             # ci.yml(린트·테스트) / deploy.yml(CI 통과 후 GCP 배포)
 ├── docs/                          # 📚 시스템 가이드 및 매뉴얼 (하단 링크 참조)
-├── data-pipeline/                 # 🔧 데이터 엔지니어링 및 파이프라인 망
-│   ├── airflow/                   # Apache Airflow DAGs 및 오퍼레이터 스케줄링
-│   ├── crawlers/                  # 크롤링 봇 스크립트
-│   ├── database/                  # RDBMS 초기 스키마 마이그레이션 (더미 및 Seed)
-│   ├── elasticsearch/             # ES kNN 인덱스 매핑 및 쿼리 튜닝
-│   ├── kafka/                     # 메트릭 및 로그 큐 프로듀서/컨슈머
-│   └── spark/                     # PySpark 기반 대용량 병렬 데이터 전처리 잡(Jobs)
-├── ml-models/                     # 🤖 머신러닝 인퍼런스 레이어
-│   ├── api/                       # ML 전용 FastAPI 라우터 (YOLO 및 Vector 추출)
-│   └── weights/                   # 파인튜닝된 YOLOv8 모델 가중치 (.pt)
+├── data-pipeline/                 # 🔧 데이터 엔지니어링 및 파이프라인
+│   ├── airflow/                   # DAG(fashion_total_pipeline)·태스크·함수, 실패 시 Slack 알림
+│   ├── crawlers/                  # 브랜드별 크롤러 (8seconds·musinsa·topten·uniqlo·zara)
+│   ├── database/                  # 초기 스키마 스크립트
+│   ├── elasticsearch/             # ES 적재 유틸
+│   ├── filebeat/                  # 컨테이너 로그 → Kafka 수집 설정
+│   └── spark/jobs/                # 브랜드 배치(batch_common.py + 브랜드별 설정), 네이버 최저가 잡
+├── ml-models/                     # 🤖 머신러닝 추론
+│   ├── api/                       # ML 전용 FastAPI (YOLO 탐지, Fashion-CLIP·SBERT 임베딩, RRF 융합)
+│   ├── search-evaluation/         # 검색 품질 평가 케이스
+│   └── weights/                   # 파인튜닝된 YOLOv11 가중치 (best.pt)
 ├── web/                           # 🌐 코어 백엔드 및 웹 프론트엔드
-│   ├── backend/                   # 메인 FastAPI 앱 엔진
+│   ├── backend/
 │   │   ├── app/
-│   │   │   ├── core/              # 보안(Auth), ES 연결, 환경 변수 등 핵심 유틸
-│   │   │   ├── models/            # SQLAlchemy ORM 계층
-│   │   │   ├── routers/           # `/api/*` 클라이언트 통신 API 엔드포인트
-│   │   │   └── services/          # 도메인 비즈니스 로직, 모니터링 콜렉터 및 Kafka 연동
-│   │   └── requirements.txt
-│   └── frontend/                  # 초경량 SSR 뷰 및 정적 자산
-│       ├── static/                # CSS, JS, Image 에셋
-│       └── templates/             # Jinja2 렌더링 기반 템플릿(HTML)
-├── scripts/                       # 🛠️ 백그라운드 구동 등 수동 제어 쉘 스크립트 모음
-├── config/                        # ⚙️ 통합 커스텀 설정 보관소
-├── Dockerfile.*                   # 각 파트별 커스텀 이미지 빌드 명세 (.airflow, .fastapi 등)
-├── docker-compose.yml             # 통합 클러스터 Full-Mesh 스케줄링 메인 엔트리
-└── docker-compose.gpu.yml         # ML 추론 진영 NVIDIA GPU 가속 오버라이드 지원망
+│   │   │   ├── config/            # 환경 변수 설정(pydantic-settings), OAuth·로깅 설정
+│   │   │   ├── core/              # Elasticsearch 연결·인덱스 설정
+│   │   │   ├── models/            # Pydantic 요청/응답 모델
+│   │   │   ├── routers/           # `/api/*` 엔드포인트 (관리자 API는 require_admin 의존성으로 보호)
+│   │   │   └── services/          # 검색·이미지·로그/메트릭 수집, Slack 알림, 자동 복구
+│   │   ├── tests/                 # 인증·권한 회귀 테스트 (pytest)
+│   │   ├── requirements.txt
+│   │   └── requirements-dev.txt   # 테스트·린트 전용 의존성
+│   ├── frontend/                  # Jinja2 SSR 템플릿 및 정적 자산
+│   └── nginx/                     # 리버스 프록시·TLS 설정
+├── scripts/                       # 🛠️ 기동·상태 확인·DB 적재 쉘 스크립트
+├── .env.example                   # 환경 변수 템플릿
+├── Dockerfile.*                   # fastapi / ml.fastapi / airflow 이미지 (모두 Python 3.11)
+├── docker-compose.yml             # 전체 서비스 정의 (포트는 기본 127.0.0.1 바인딩)
+└── docker-compose.gpu.yml         # GPU 오버라이드
 ```
 
 ---
@@ -124,7 +128,7 @@ snap-match/
 │  사용자 → Main FastAPI → ML FastAPI (GPU)                            │
 │       → [이미지만] Fashion-CLIP → ES KNN                             │
 │       → [텍스트만] SBERT → ES KNN                                    │
-│       → [복합]     Late Fusion(이미지×0.7 + 텍스트×0.3) → ES KNN    │
+│       → [복합]     이미지·텍스트 각각 ES KNN → RRF 융합(0.7 : 0.3)  │
 │       → 상품 정보 조회 (PostgreSQL + Naver API) → 결과 반환           │
 └──────────────────────────────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -143,7 +147,7 @@ snap-match/
 | **AI / ML** | YOLOv11, Fashion-CLIP, VLM(LLaVA), SBERT | 객체 탐지, 이미지/텍스트 벡터화, 자연어 설명 생성 |
 | **Data Pipeline** | Apache Airflow, Hadoop HDFS, PySpark, Kafka | 9단계 자동화 워크플로우, 분산 전처리, 실시간 스트리밍 |
 | **Service / DB** | FastAPI (Main/ML), PostgreSQL, MongoDB, Elasticsearch, Redis | 비동기 API, 트랜잭션 DB, NoSQL, kNN 벡터 검색, 세션 관리 |
-| **Infra** | AWS EC2 (g4dn.xlarge), Docker Compose, GitHub Actions | 분산 클러스터링, GPU 가속, CI/CD |
+| **Infra** | GCP Compute Engine(운영 배포), AWS EC2 g4dn.xlarge(개발 기간 GPU), Docker Compose, GitHub Actions | 컨테이너 오케스트레이션, GPU 가속, CI/CD |
 
 ---
 
@@ -151,7 +155,7 @@ snap-match/
 
 - **이미지 검색**: 의류 사진 업로드 → YOLOv11 배경 제거 → Fashion-CLIP 벡터 변환 → Elasticsearch KNN으로 유사 상품 상위 6개 반환
 - **텍스트 검색**: 자연어 입력(예: "오버사이즈 베이지 린넨 셔츠") → SBERT 의미 벡터로 KNN 검색
-- **복합 검색 (Late Fusion)**: 이미지 + 텍스트 동시 입력 시, 두 벡터를 가중 결합(이미지 70% + 텍스트 30%)하여 시각적 유사도와 텍스트 의도를 동시 반영
+- **복합 검색 (Late Fusion)**: 이미지 + 텍스트 동시 입력 시, 이미지·텍스트 KNN 검색 결과의 순위를 RRF(Reciprocal Rank Fusion)로 가중 결합(이미지 0.7 · 텍스트 0.3)하여 시각적 유사도와 텍스트 의도를 동시 반영
 - **최저가 비교**: Naver 쇼핑 API로 유사 상품별 최저가 5개 쇼핑몰 실시간 조회 후 가격 오름차순 반환
 - **운영 모니터링**: 어드민 대시보드를 통한 컨테이너 자원 메트릭 및 실시간 에러 로그 관측
 
@@ -173,11 +177,11 @@ cp .env.example .env
 
 ### 3. 클러스터 실행
 ```bash
-# 전체 파이프라인 백그라운드 구동 배포
-docker-compose up -d --build
+# 전체 서비스 백그라운드 구동
+docker compose up -d --build
 
-# ML 컨테이너 GPU 오버라이드 기동 시
-docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# GPU 오버라이드 기동 시
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 ```
 
 ### 4. 데이터베이스 및 배치 초기화
@@ -185,10 +189,26 @@ docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 # 초기 RDBMS 데이터베이스 스키마 및 마이그레이션 적재
 bash scripts/apply_db_changes.sh
 
-# 배치 파이프라인 수동 트리거 (Airflow 접속 후 또는 CLI)
-docker exec airflow-scheduler airflow dags trigger lookalike_batch_pipeline
+# 배치 파이프라인 수동 트리거 (정기 스케줄 없음, Airflow UI 또는 CLI)
+docker exec airflow-scheduler-main airflow dags trigger fashion_total_pipeline
 ```
 - 상세 설정 및 개별 컨테이너 구동 방법은 `docs/SETUP.md`를 참고하세요.
+
+### 5. 관리 화면 접속 (SSH 터널)
+모든 포트는 기본적으로 서버 내부(`127.0.0.1`)에만 열려 있습니다. Airflow·Kibana·Spark UI 등은 SSH 터널로 접속합니다.
+```bash
+# 예: 로컬 8080 → 서버 Airflow 웹서버
+ssh -L 8080:localhost:${AIRFLOW_WEBSERVER_PORT} <서버>
+```
+로컬 개발에서 다른 기기의 접근이 필요하면 `.env`에 `BIND_ADDR=0.0.0.0`을 지정합니다.
+
+### 6. 테스트·정적 검사
+PR과 `dev` 푸시마다 GitHub Actions(`ci.yml`)가 실행하며, 통과해야 `main` 배포가 진행됩니다.
+```bash
+pip install -r web/backend/requirements-dev.txt
+ruff check --select E9,F63,F7,F82 .
+cd web/backend && python -m pytest tests -q
+```
 
 ---
 
@@ -252,5 +272,5 @@ docker exec airflow-scheduler airflow dags trigger lookalike_batch_pipeline
 ---
 
 <div align="center">
-  <b>작성자: 한대성</b> | 최종 업데이트: 2026-03-18
+  <b>작성자: 한대성</b> | 최종 업데이트: 2026-12-12
 </div>

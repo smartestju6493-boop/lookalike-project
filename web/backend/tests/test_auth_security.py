@@ -157,3 +157,22 @@ def test_oauth_state_is_single_use_and_provider_bound(redis_stub):
 def test_public_endpoints_need_no_login(redis_stub):
     assert call("GET", "/api/auth/oauth/providers").status_code == 200
     assert call("GET", "/api/products").status_code not in AUTH_FAIL
+
+
+# ── 업로드 파싱 (python-multipart 버전 회귀 방지) ──
+
+def test_image_search_parses_multipart_and_rejects_non_image(redis_stub):
+    import asyncio
+    import httpx
+    from conftest import _ASGI_TRANSPORT, _ASYNC_CLIENT
+
+    async def _post() -> httpx.Response:
+        async with _ASYNC_CLIENT(transport=_ASGI_TRANSPORT(app=app), base_url="http://testserver") as c:
+            return await c.post(
+                "/api/search/by-image",
+                files={"image": ("note.txt", b"plain text", "text/plain")},
+                data={"search_text": "검정 자켓"},
+            )
+
+    resp = asyncio.run(_post())
+    assert resp.status_code == 400  # 422(폼 파싱 실패)가 아니라 확장자 검증에서 거부

@@ -28,7 +28,7 @@
 > - `docs/architecture/data_pipeline_system.md` (데이터 수집부터 ML 융합 적재까지의 전체 워크플로우 아키텍처)
 
 ### 1.3 하이브리드 검색 및 ML 추론망 (Search & ML Inference)
-- **비전 전처리 (Pre-Cropping)**: YOLOv8 파인튜닝을 통해 무작위 환경 이미지의 노이즈 배경을 쳐내고 의류 타겟 객체만 추출.
+- **비전 전처리 (Pre-Cropping)**: YOLOv11 파인튜닝을 통해 무작위 환경 이미지의 노이즈 배경을 쳐내고 의류 타겟 객체만 추출.
 - **시각 특징 추출 (CNN)**: 추출된 픽셀을 고차원 부동소수점 벡터(Vector) 임베딩으로 인코딩화.
 - **검색 3단계 전략 라우팅**: 사용자 실시간 업로드 ➔ ML 컨테이너 Inference ➔ `Elasticsearch` kNN 유사도 역인덱스 스캔 ➔ 텍스트 폴백 ➔ DB 랜덤 폴백 순으로 3단계 자동 유연 생존 방어 탐색기 운용.
 

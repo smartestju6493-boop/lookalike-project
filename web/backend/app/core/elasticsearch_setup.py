@@ -46,12 +46,11 @@ def init_elasticsearch_index():
     try:
         if not es.indices.exists(index=index_name):
             es.indices.create(index=index_name, body=index_body)
-            print(f"✅ Elasticsearch index '{index_name}' created.")
+            logger.info(f"✅ Elasticsearch index '{index_name}' created.")
         else:
-            print(f"ℹ️  Elasticsearch index '{index_name}' already exists.")
+            logger.info(f"ℹ️  Elasticsearch index '{index_name}' already exists.")
     except Exception as e:
-        print(f"❌ Failed to initialize Elasticsearch index: {e}")
-
+        logger.error(f"❌ Failed to initialize Elasticsearch index: {e}")
 def init_metric_index():
     es = get_es_client()
     index_name = METRIC_INDEX_NAME
@@ -74,12 +73,11 @@ def init_metric_index():
     try:
         if not es.indices.exists(index=index_name):
             es.indices.create(index=index_name, body=index_body)
-            print(f"✅ Elasticsearch index '{index_name}' created.")
+            logger.info(f"✅ Elasticsearch index '{index_name}' created.")
         else:
-            print(f"ℹ️  Elasticsearch index '{index_name}' already exists.")
+            logger.info(f"ℹ️  Elasticsearch index '{index_name}' already exists.")
     except Exception as e:
-        print(f"❌ Failed to initialize Metric index: {e}")
-
+        logger.error(f"❌ Failed to initialize Metric index: {e}")
 def setup_index_lifecycle():
     """
     인덱스 수명 주기 정책 (ILM) 설정
@@ -113,8 +111,7 @@ def setup_index_lifecycle():
     try:
         # 1. ILM 정책 생성/업데이트
         es.ilm.put_lifecycle(name=policy_name, body=ilm_policy)
-        print(f"✅ Elasticsearch ILM policy '{policy_name}' applied.")
-        
+        logger.info(f"✅ Elasticsearch ILM policy '{policy_name}' applied.")
         # 2. 인덱스 템플릿에 정책 적용 (이미 생성된 인덱스에는 별도 적용 필요할 수 있음)
         # 여기서는 단순화를 위해 템플릿 설정 생략하고, 
         # 기존 인덱스에 수동으로 settings update를 시도
@@ -128,12 +125,9 @@ def setup_index_lifecycle():
                 }
             }
         )
-        print(f"✅ Attached ILM policy to '{LOG_INDEX_NAME}'")
-        
+        logger.info(f"✅ Attached ILM policy to '{LOG_INDEX_NAME}'")
     except Exception as e:
-        print(f"⚠️ Failed to setup Index Lifecycle Policy: {e}")
-
-
+        logger.warning(f"⚠️ Failed to setup Index Lifecycle Policy: {e}")
 def init_product_index():
     """
     상품 유사도 검색용 Elasticsearch 인덱스 초기화

@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     MONGODB_PORT: int = 27017
     MONGODB_USER: str = "datauser"
     MONGODB_PASSWORD: str = ""  # Set in .env
+    # 미지정 시 기존 동작대로 POSTGRES_DB와 같은 이름 사용 (Spark 잡·Airflow도 동일 DB명에 적재)
+    MONGODB_DB: Optional[str] = None
 
     # === Redis ===
     REDIS_HOST: str = "localhost"

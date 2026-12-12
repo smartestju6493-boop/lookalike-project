@@ -11,6 +11,7 @@ import logging
 import json
 
 from ..database import get_pg_cursor, get_redis
+from .auth import require_admin
 from ..models.inquiry import (
     InquiryCreateRequest,
     InquiryUpdateRequest,
@@ -70,8 +71,9 @@ def _require_login(request: Request) -> dict:
 
 def _require_admin(request: Request) -> dict:
     """
-    어드민 뷰 전용 API(답변 달기 등)를 방어하기 위한 추가 가드레일 로직.
-    로그인 통과 후, 해당 계정의 `is_admin` 플래그를 검증해 일반 고객의 어뷰징을 막음.
+    어드민 뷰 전용 API(답변 달기 등) 가드.
+    - 관리자 로그인은 일반 회원 세션(`session:`)이 아닌 별도 관리자 세션(`admin_session:`)에 저장되므로
+      일반 세션의 is_admin을 보던 기존 방식은 관리자도 통과하지 못했음 → 관리자 세션 기준으로 검증.
 
     Args:
         request (Request): HTTP 요청 객체.
@@ -79,10 +81,39 @@ def _require_admin(request: Request) -> dict:
     Returns:
         dict: 인증된 관리자 세션 데이터.
     """
-    session = _require_login(request)
-    if not session.get("is_admin"):
-        raise HTTPException(status_code=403, detail="관리자 인증이 필요합니다")
-    return session
+    return require_admin(request)
+
+
+def _ensure_admin_user(cur, admin_id: str) -> str:
+    """
+    관리자 답변 저장 전 users 테이블에 관리자 행을 보장.
+    - comments.author_id가 users(user_id)를 참조(FK)하는데 관리자 계정은 .env에만 있어 INSERT가 실패했음.
+    - 비밀번호·이메일 없는 system 계정으로 생성하므로 일반 로그인 경로로는 접근 불가.
+
+    Args:
+        cur: PostgreSQL 커서.
+        admin_id (str): 관리자 세션의 user_id (ADMIN_USERNAME).
+
+    Returns:
+        str: 답변에 표시할 작성자 이름.
+
+    Raises:
+        HTTPException: 같은 ID의 일반 회원이 이미 있는 경우 (409) 발생.
+    """
+    cur.execute(
+        """
+        INSERT INTO users (user_id, user_name, role, provider)
+        VALUES (%s, '관리자', 'ADMIN', 'system')
+        ON CONFLICT (user_id) DO NOTHING
+        """,
+        (admin_id,),
+    )
+    cur.execute("SELECT user_name, role FROM users WHERE user_id = %s", (admin_id,))
+    row = cur.fetchone()
+    if not row or row["role"] != "ADMIN":
+        logger.error(f"관리자 ID '{admin_id}'가 일반 회원 ID와 충돌하여 답변을 저장할 수 없음")
+        raise HTTPException(status_code=409, detail="관리자 계정 ID가 일반 회원 ID와 충돌합니다. ADMIN_USERNAME을 변경해주세요")
+    return row["user_name"]
 
 
 # ══════════════════════════════════════
@@ -247,6 +278,8 @@ async def admin_answer_inquiry(
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="문의글을 찾을 수 없습니다")
 
+            author_name = _ensure_admin_user(cur, admin_id)
+
             # 댓글로 답변 등록
             cur.execute(
                 """
@@ -258,16 +291,7 @@ async def admin_answer_inquiry(
             )
             row = cur.fetchone()
 
-            # 작성자 이름 조회
-            cur.execute(
-                "SELECT user_name as name FROM users WHERE user_id = %s", (admin_id,)
-            )
-            user_row = cur.fetchone()
-
-        return InquiryCommentResponse(
-            **row,
-            author_name=user_row["name"] if user_row else None,
-        )
+        return InquiryCommentResponse(**row, author_name=author_name)
 
     except HTTPException:
         raise

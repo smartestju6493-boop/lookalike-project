@@ -9,6 +9,10 @@ from ..core.elasticsearch_setup import get_es_client
 from ..config.logging import METRIC_INDEX_NAME
 from .auth import require_admin
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 router = APIRouter(
     prefix="/api/metrics",
     tags=["metric"],
@@ -52,7 +56,7 @@ async def get_metrics_stream(
         metrics = [h['_source'] for h in hits]
         return {"total": resp['hits']['total']['value'], "metrics": metrics}
     except Exception as e:
-        print(f"Error fetching metrics: {e}")
+        logger.error(f"Error fetching metrics: {e}")
         return {"total": 0, "metrics": []}
 
 @router.get("/stats")
@@ -96,5 +100,5 @@ async def get_metric_stats():
             
         return result
     except Exception as e:
-        print(f"Error fetching metric stats: {e}")
+        logger.error(f"Error fetching metric stats: {e}")
         return {}
