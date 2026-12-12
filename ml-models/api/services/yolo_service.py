@@ -1,5 +1,6 @@
 import logging
 import os
+import threading
 from PIL import Image
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,8 @@ class YoloDetector:
         # 환경변수로 가중치 경로를 바꿀 수 있다.
         self.model_name = model_name or os.getenv("YOLO_WEIGHTS_PATH", "../../weights/best.pt")
         self.model = None
+        # ultralytics 모델 인스턴스는 스레드 안전하지 않으므로 동시 추론을 직렬화한다.
+        self._infer_lock = threading.Lock()
 
     def load(self):
         """앱 시작 시 YOLO 가중치를 한 번만 로드한다."""
@@ -59,7 +62,8 @@ class YoloDetector:
 
         w, h = pil_img.size
         # 학습/예외처리 스크립트와 동일한 기준으로 threshold를 맞춘다.
-        results = self.model(pil_img, conf=0.38, iou=0.7)
+        with self._infer_lock:
+            results = self.model(pil_img, conf=0.38, iou=0.7)
 
         boxes_out = []
         for r in results:

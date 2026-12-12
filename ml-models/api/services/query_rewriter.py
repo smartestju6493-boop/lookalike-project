@@ -32,6 +32,8 @@ class QueryRewriter:
         self._load_attempted = False
         self._load_lock = threading.Lock()
         self._cache: "OrderedDict[str, str]" = OrderedDict()
+        # 요청이 스레드풀에서 동시 처리되므로 LRU 캐시 조작을 보호한다.
+        self._cache_lock = threading.Lock()
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._model_code_pattern = re.compile(r"\b[A-Z]{1,5}\d{6,}\b")
 
@@ -168,9 +170,11 @@ class QueryRewriter:
         if self._model_code_pattern.search(base):
             return base
 
-        cached = self._cache.get(base)
+        with self._cache_lock:
+            cached = self._cache.get(base)
+            if cached is not None:
+                self._cache.move_to_end(base)
         if cached is not None:
-            self._cache.move_to_end(base)
             logger.info("rewrite cache hit: base='%s' -> rewritten='%s'", base, cached)
             return cached
 
@@ -191,10 +195,11 @@ class QueryRewriter:
             return base
 
         logger.info("rewrite applied: base='%s' -> rewritten='%s'", base, rewritten)
-        self._cache[base] = rewritten
-        self._cache.move_to_end(base)
-        if len(self._cache) > self._cache_max_size:
-            self._cache.popitem(last=False)
+        with self._cache_lock:
+            self._cache[base] = rewritten
+            self._cache.move_to_end(base)
+            if len(self._cache) > self._cache_max_size:
+                self._cache.popitem(last=False)
         return rewritten
 
 
