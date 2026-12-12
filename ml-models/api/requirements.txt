@@ -1,6 +1,6 @@
 fastapi==0.111.1
 uvicorn==0.30.1
-python-multipart==0.0.9
+python-multipart==0.0.20  # 웹 백엔드와 동일 (CVE-2024-53981 수정 버전)
 elasticsearch==8.11.0
 numpy==1.26.4
 Pillow==10.4.0

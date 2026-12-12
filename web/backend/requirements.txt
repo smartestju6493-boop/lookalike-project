@@ -5,10 +5,11 @@
 # ============================================================
 
 # FastAPI 프레임워크
-fastapi==0.109.0
-uvicorn[standard]==0.27.0
+# FastAPI·uvicorn은 ml-models/api와 동일 버전 유지
+fastapi==0.111.1
+uvicorn[standard]==0.30.1
 jinja2==3.1.6
-python-multipart==0.0.6
+python-multipart==0.0.20  # 0.0.18 미만 멀티파트 파싱 DoS 취약점(CVE-2024-53981) 수정 버전
 pydantic==2.5.3
 pydantic-settings==2.1.0
 python-dotenv==1.0.0
