@@ -104,6 +104,7 @@ lookalike-project/
 ├── .env.example                   # 환경 변수 템플릿
 ├── Dockerfile.*                   # fastapi / ml.fastapi / airflow 이미지 (모두 Python 3.11)
 ├── docker-compose.yml             # 전체 서비스 정의 (포트는 기본 127.0.0.1 바인딩)
+├── docker-compose.dev.yml         # 로컬 개발용 오버라이드 (코드 마운트 + --reload)
 └── docker-compose.gpu.yml         # GPU 오버라이드
 ```
 
@@ -182,7 +183,12 @@ docker compose up -d --build
 
 # GPU 오버라이드 기동 시
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+
+# 로컬 개발: 웹 코드를 마운트하고 --reload로 즉시 반영
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
+- 운영 `fastapi` 이미지에는 `web/` 코드가 포함됩니다. 코드 변경은 `docker compose up -d --build fastapi`로 반영합니다(배포 워크플로가 자동 처리).
+- 웹 백엔드는 Docker 소켓에 직접 접근하지 않고, 허용된 API(컨테이너 조회·로그·재시작)만 통과시키는 `docker-socket-proxy`를 거칩니다.
 
 ### 4. 데이터베이스 및 배치 초기화
 ```bash

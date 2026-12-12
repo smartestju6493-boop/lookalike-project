@@ -43,6 +43,13 @@ cp .env.example .env
 $ docker-compose up -d --build
 ```
 
+### 3.1-1 로컬 개발 모드 (코드 즉시 반영)
+운영 `fastapi` 이미지는 `web/` 코드를 이미지에 포함하므로 코드를 고치면 재빌드가 필요함. 개발 중에는 오버라이드 파일로 소스 마운트 + `--reload` 사용.
+```bash
+$ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+```
+※ `docker-compose.override.yml`로 이름을 바꾸면 서버에서도 자동 적용되므로 금지.
+
 ### 3.2 런타임 종료 및 볼륨 초기화
 ```bash
 $ docker-compose down

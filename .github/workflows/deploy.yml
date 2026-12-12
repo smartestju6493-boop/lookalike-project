@@ -65,10 +65,12 @@ jobs:
             docker compose up -d --no-build
           fi
 
-          # 5. 코드 변경 반영: uvicorn --reload 미사용 → 변경된 서비스만 재시작
+          # 5. 코드 변경 반영
+          #    fastapi: 코드가 이미지에 포함되므로 재빌드 후 재생성 (pip 레이어는 캐시 재사용)
+          #    ml-engine: 코드 볼륨 마운트 방식이라 재시작만
           if echo "$CHANGED" | grep -qE "^web/"; then
-            echo "=== web/ 변경 감지: fastapi 재시작 ==="
-            docker compose restart fastapi
+            echo "=== web/ 변경 감지: fastapi 이미지 재빌드 ==="
+            docker compose up -d --build fastapi
           fi
           if echo "$CHANGED" | grep -qE "^ml-models/"; then
             echo "=== ml-models/ 변경 감지: ml-engine 재시작 ==="

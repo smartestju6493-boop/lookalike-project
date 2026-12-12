@@ -14,3 +14,7 @@ COPY web/backend/requirements.txt /app/requirements.txt
 
 # Pre-install all python packages
 RUN pip install --no-cache-dir -r /app/requirements.txt
+
+# 애플리케이션 코드는 이미지에 포함 (의존성 레이어 뒤에 두어 코드 변경 시 pip 단계는 캐시 재사용)
+# 저장소 전체를 볼륨으로 마운트하면 .env·.git까지 컨테이너에 노출되므로 web/만 복사
+COPY web /app/web

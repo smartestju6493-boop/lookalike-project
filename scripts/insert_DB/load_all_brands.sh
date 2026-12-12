@@ -88,7 +88,9 @@ for BRAND in "${BRANDS[@]}"; do
     ES_INPUT="$TARGET_DIR/mongo/analyzed_metadata"
     if [ -d "$ES_INPUT" ]; then
         echo "[$BRAND] Elasticsearch JSON 업로드..."
-        docker compose exec -T fastapi python3 data-pipeline/elasticsearch/config/es_upload_json.py \
+        # fastapi 컨테이너에는 저장소가 마운트되지 않으므로, 같은 이미지로 일회성 컨테이너를 띄워 실행
+        docker compose run --rm --no-deps -T -v "$(pwd):/work" -w /work fastapi \
+            python3 data-pipeline/elasticsearch/config/es_upload_json.py \
             --input "$ES_INPUT" \
             --id-field "product_id" \
             --derive-id-from-filename \

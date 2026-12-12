@@ -408,6 +408,35 @@ services:
       "
 
   # ============================================================
+  # 10-1. Docker 소켓 프록시 (fastapi의 docker.sock 직접 마운트 대체)
+  # - docker.sock 원본은 사실상 호스트 root 권한 → 웹앱이 뚫리면 서버 전체가 넘어감
+  # - 모니터링·자동 복구에 필요한 API만 허용:
+  #   컨테이너 목록·상세·stats(CONTAINERS), 로그(ALLOW_LOGS), 재시작(ALLOW_RESTARTS: stop·kill 포함)
+  # - POST=0으로 컨테이너 생성·exec·삭제·파일 읽기(archive) 등은 차단
+  # - 포트 미공개: main-network 내부에서 fastapi만 사용
+  # ============================================================
+  docker-socket-proxy:
+    image: lscr.io/linuxserver/socket-proxy:3.4.9-r0-ls109
+    container_name: docker-socket-proxy-main
+    environment:
+      - CONTAINERS=1
+      - ALLOW_LOGS=1
+      - ALLOW_RESTARTS=1
+      - POST=0
+      - EVENTS=0
+      - TZ=${TZ}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true
+    tmpfs:
+      - /run
+    networks: [ main-network ]
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 64M }
+
+  # ============================================================
   # 11. FastAPI
   # ============================================================
   fastapi:
@@ -420,6 +449,7 @@ services:
       postgresql: { condition: service_healthy }
       mongodb: { condition: service_healthy }
       redis: { condition: service_healthy }
+      docker-socket-proxy: { condition: service_started }
     env_file: [ .env ]
     environment:
       - APP_ENV=${APP_ENV}
@@ -435,14 +465,16 @@ services:
       - REDIS_PORT=6379
       - ELASTICSEARCH_URL=http://elasticsearch:9200
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - DOCKER_HOST=tcp://docker-socket-proxy:2375   # docker SDK(from_env)가 프록시 경유
       - TZ=${TZ}
       - PYTHONUNBUFFERED=1
     working_dir: /app
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${FASTAPI_PORT}:8900"
+    # 코드는 이미지에 포함(Dockerfile.fastapi). 저장소 전체(.env 포함)·docker.sock은 마운트하지 않음.
+    # 로컬 개발 시 코드 마운트 + --reload: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
     volumes:
-      - .:/app
-      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data-pipeline/elasticsearch/data:/app/data-pipeline/elasticsearch/data:ro   # /raw 이미지 로컬 폴백
     networks: [ main-network ]
     restart: unless-stopped
     deploy:
