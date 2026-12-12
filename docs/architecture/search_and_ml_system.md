@@ -11,7 +11,7 @@
 ```mermaid
 flowchart TD
     subgraph 1. Model Storage (ML 모델 런타임 저장소)
-        YOLO[(YOLOv8 Weights\nbest.pt)]
+        YOLO[(YOLOv11 Weights\nbest.pt)]
         CNN[(Embedding Model\nResNet/CLIP)]
         VLM[(Vision-Language\nModel)]
     end
