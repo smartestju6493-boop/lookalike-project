@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from datetime import datetime
 import hashlib
+import secrets
 import uuid
 import json
 import logging
@@ -29,6 +30,41 @@ from ..config.auth import OAUTH_CONFIGS
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["인증"])
 
+# 관리자 로그인 무차별 대입 방어: IP당 윈도우 내 실패 허용 횟수
+ADMIN_LOGIN_MAX_FAILS = 5
+ADMIN_LOGIN_WINDOW_SEC = 300
+OAUTH_STATE_TTL_SEC = 600
+
+
+def _is_https(request: Request) -> bool:
+    """
+    쿠키 `secure` 플래그 결정용 HTTPS 여부 판별.
+    - 운영은 Nginx(TLS 종료) 뒤에서 http로 수신하므로 X-Forwarded-Proto 우선 확인.
+    - 로컬 http 개발 환경에서는 secure 쿠키가 저장되지 않으므로 False 반환.
+
+    Args:
+        request (Request): HTTP 요청.
+
+    Returns:
+        bool: 원 요청이 HTTPS이면 True.
+    """
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+    return proto.split(",")[0].strip().lower() == "https"
+
+
+def _client_ip(request: Request) -> str:
+    """
+    관리자 로그인 시도 제한용 클라이언트 IP 추출.
+    - FastAPI 포트는 127.0.0.1에만 바인딩되어 Nginx만 접근하므로 Nginx가 넣는 X-Real-IP 신뢰.
+
+    Args:
+        request (Request): HTTP 요청.
+
+    Returns:
+        str: 클라이언트 IP. 판별 불가 시 "unknown".
+    """
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "unknown")
+
 # ──────────────────────────────────────
 # 비밀번호 해싱 (bcrypt 직접 사용)
 # ──────────────────────────────────────
@@ -50,7 +86,7 @@ def _verify_password(plain: str, hashed: str) -> bool:
 # ──────────────────────────────────────
 # Redis 세션 관리
 # ──────────────────────────────────────
-def _create_session(response: Response, user_data: dict) -> str:
+def _create_session(response: Response, user_data: dict, secure: bool = False) -> str:
     """
     고유 난수 토큰을 발행해 사용자 사전 데이터를 Redis에 영속화(TTL)하고 이를 클라이언트 쿠키로 내려줌.
     JWT의 한계를 보완하여 서버 측에서 세션의 라이프사이클을 통제하기 위함.
@@ -58,6 +94,7 @@ def _create_session(response: Response, user_data: dict) -> str:
     Args:
         response (Response): 쿠키 값을 세팅할 응답 객체.
         user_data (dict): 세션에 직렬화해 보관할 유저 메타 정보.
+        secure (bool, optional): HTTPS 전용 쿠키 여부. `_is_https()` 결과 전달.
 
     Returns:
         str: 발급된 UUID4 형식의 세션 증명 토큰.
@@ -81,6 +118,7 @@ def _create_session(response: Response, user_data: dict) -> str:
         key="session_token",
         value=token,
         httponly=True,
+        secure=secure,
         max_age=settings.SESSION_EXPIRE_HOURS * 3600,
         samesite="lax",
         path="/",
@@ -137,7 +175,7 @@ def _delete_session(request: Request, response: Response):
 # ──────────────────────────────────────
 # Admin 전용 Redis 세션 관리
 # ──────────────────────────────────────
-def _create_admin_session(response: Response, user_data: dict) -> str:
+def _create_admin_session(response: Response, user_data: dict, secure: bool = False) -> str:
     """
     일반 유저 계정과 어드민 계정의 탈취 리스크를 분리하기 위한 독립된 Namespace(`admin_session:`) 세션 생성 함수.
     이중 보안 및 강도 높은 권한 관리를 위해 사용.
@@ -145,6 +183,7 @@ def _create_admin_session(response: Response, user_data: dict) -> str:
     Args:
         response (Response): 클라이언트 쿠키 주입.
         user_data (dict): 어드민 고유 권한 데이터.
+        secure (bool, optional): HTTPS 전용 쿠키 여부. `_is_https()` 결과 전달.
 
     Returns:
         str: 발급된 어드민 전용 토큰값.
@@ -168,6 +207,7 @@ def _create_admin_session(response: Response, user_data: dict) -> str:
         key="admin_session_token",
         value=token,
         httponly=True,
+        secure=secure,
         max_age=settings.SESSION_EXPIRE_HOURS * 3600,
         samesite="lax",
         path="/",
@@ -257,7 +297,7 @@ def _user_row_to_dict(row: dict) -> dict:
 # 이메일 회원가입
 # ──────────────────────────────────────
 @router.post("/register", response_model=LoginResponse, status_code=status.HTTP_201_CREATED)
-async def register(req: UserRegisterRequest, response: Response):
+async def register(req: UserRegisterRequest, request: Request, response: Response):
     """
     네이티브 로그인(자체 회원가입) 사용자의 자격 증명을 암호화하여 DB에 적재함.
     SNS가 아닌 이메일 기반 독자 플랫폼 회원을 유치하기 위함.
@@ -303,7 +343,7 @@ async def register(req: UserRegisterRequest, response: Response):
             row = cur.fetchone()
 
         user_data = _user_row_to_dict(row)
-        _create_session(response, user_data)
+        _create_session(response, user_data, secure=_is_https(request))
 
         return LoginResponse(
             success=True,
@@ -322,7 +362,7 @@ async def register(req: UserRegisterRequest, response: Response):
 # 이메일 로그인
 # ──────────────────────────────────────
 @router.post("/login", response_model=LoginResponse)
-async def login(req: UserLoginRequest, response: Response):
+async def login(req: UserLoginRequest, request: Request, response: Response):
     """
     클라이언트 제출 평문 패스워드와 RDBMS의 해시 암호문 대조 후 인증 토큰(Redis Session)을 발행함.
 
@@ -358,7 +398,7 @@ async def login(req: UserLoginRequest, response: Response):
             )
 
         user_data = _user_row_to_dict(row)
-        _create_session(response, user_data)
+        _create_session(response, user_data, secure=_is_https(request))
 
         return LoginResponse(
             success=True,
@@ -470,14 +510,18 @@ async def oauth_login(provider: str, request: Request):
     # 클라이언트 ID 가져오기
     client_id = getattr(settings, f"{provider.upper()}_CLIENT_ID")
 
-    # state 파라미터 (CSRF 방지)
-    state = uuid.uuid4().hex
+    # state 파라미터 (로그인 CSRF 방지)
+    # - Redis 저장 + 브라우저 쿠키 이중 바인딩: 공격자가 직접 발급받은 state/code로 만든
+    #   콜백 링크를 피해자가 열어도, 피해자 브라우저의 쿠키와 불일치하여 차단됨.
+    state = secrets.token_urlsafe(32)
 
     try:
         redis_client = get_redis()
-        redis_client.setex(f"oauth_state:{state}", 600, provider)
-    except Exception:
-        pass
+        redis_client.setex(f"oauth_state:{state}", OAUTH_STATE_TTL_SEC, provider)
+    except Exception as e:
+        # state 검증 불가 상태로 진행하면 CSRF 방어가 무력화되므로 로그인 중단
+        logger.error(f"OAuth state 저장 실패 ({provider}): {e}")
+        return RedirectResponse(url="/?error=oauth_failed")
 
     params = {
         "client_id": client_id,
@@ -494,7 +538,45 @@ async def oauth_login(provider: str, request: Request):
         params["response_type"] = "code"
 
     query = "&".join(f"{k}={v}" for k, v in params.items())
-    return RedirectResponse(url=f"{config['auth_url']}?{query}")
+    redirect = RedirectResponse(url=f"{config['auth_url']}?{query}")
+    redirect.set_cookie(
+        key="oauth_state",
+        value=state,
+        httponly=True,
+        secure=_is_https(request),
+        max_age=OAUTH_STATE_TTL_SEC,
+        samesite="lax",  # 제공자 → 콜백 top-level GET 이동 시 쿠키 전송 필요
+        path="/api/auth/oauth",
+    )
+    return redirect
+
+
+def _consume_oauth_state(request: Request, provider: str, state: str) -> bool:
+    """
+    OAuth 콜백의 state 검증 (1회용).
+    - 쿼리 state와 브라우저 쿠키 state 일치 + Redis에 발급 기록 존재 + 제공자 일치 시에만 통과.
+    - 재사용(replay) 방지를 위해 검증 즉시 Redis 키 삭제.
+
+    Args:
+        request (Request): oauth_state 쿠키가 포함된 콜백 요청.
+        provider (str): 콜백 경로의 제공자 식별자.
+        state (str): 제공자가 돌려준 state 쿼리 값.
+
+    Returns:
+        bool: 유효한 state이면 True.
+    """
+    cookie_state = request.cookies.get("oauth_state", "")
+    if not state or not cookie_state or not secrets.compare_digest(state, cookie_state):
+        return False
+    try:
+        redis_client = get_redis()
+        key = f"oauth_state:{state}"
+        stored = redis_client.get(key)
+        redis_client.delete(key)
+    except Exception as e:
+        logger.error(f"OAuth state 조회 실패: {e}")
+        return False
+    return stored == provider
 
 
 # ──────────────────────────────────────
@@ -535,6 +617,10 @@ async def oauth_callback(
 
     if provider not in OAUTH_CONFIGS:
         raise HTTPException(status_code=400, detail="지원하지 않는 OAuth 제공자입니다")
+
+    if not _consume_oauth_state(request, provider, state):
+        logger.warning(f"OAuth state 검증 실패 ({provider})")
+        return RedirectResponse(url="/?error=oauth_failed")
 
     config = OAUTH_CONFIGS[provider]
     
@@ -624,7 +710,8 @@ async def oauth_callback(
         # 5. 세션 생성 + 홈으로 리다이렉트
         user_data = _user_row_to_dict(row)
         redirect = RedirectResponse(url="/", status_code=302)
-        _create_session(redirect, user_data)
+        _create_session(redirect, user_data, secure=_is_https(request))
+        redirect.delete_cookie(key="oauth_state", path="/api/auth/oauth")
         return redirect
 
     except Exception as e:
@@ -854,8 +941,40 @@ async def admin_login(request: Request, response: Response):
     if not username or not password:
         raise HTTPException(status_code=400, detail="아이디와 비밀번호를 입력해주세요")
 
-    if username != settings.ADMIN_USERNAME or password != settings.ADMIN_PASSWORD:
+    if not settings.ADMIN_USERNAME or not settings.ADMIN_PASSWORD:
+        raise HTTPException(status_code=503, detail="관리자 계정이 설정되지 않았습니다")
+
+    # 1. 무차별 대입 방어: IP당 실패 횟수 제한 (Redis 장애 시에도 로그인 자체는 허용)
+    fail_key = f"admin_login_fail:{_client_ip(request)}"
+    redis_client = None
+    try:
+        redis_client = get_redis()
+        fails = int(redis_client.get(fail_key) or 0)
+    except Exception as e:
+        logger.warning(f"관리자 로그인 제한 확인 실패: {e}")
+        fails = 0
+    if fails >= ADMIN_LOGIN_MAX_FAILS:
+        raise HTTPException(status_code=429, detail="로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요")
+
+    # 2. 타이밍 공격 방어: 상수 시간 비교 (둘 다 항상 평가)
+    user_ok = secrets.compare_digest(username.encode("utf-8"), settings.ADMIN_USERNAME.encode("utf-8"))
+    pw_ok = secrets.compare_digest(password.encode("utf-8"), settings.ADMIN_PASSWORD.encode("utf-8"))
+    if not (user_ok and pw_ok):
+        if redis_client is not None:
+            try:
+                pipe = redis_client.pipeline()
+                pipe.incr(fail_key)
+                pipe.expire(fail_key, ADMIN_LOGIN_WINDOW_SEC)
+                pipe.execute()
+            except Exception as e:
+                logger.warning(f"관리자 로그인 실패 기록 실패: {e}")
         raise HTTPException(status_code=403, detail="관리자 아이디 또는 비밀번호가 올바르지 않습니다")
+
+    if redis_client is not None:
+        try:
+            redis_client.delete(fail_key)
+        except Exception:
+            pass
 
     user_data = {
         "user_id": settings.ADMIN_USERNAME,
@@ -864,7 +983,7 @@ async def admin_login(request: Request, response: Response):
         "provider": "system",
         "is_admin": True,
     }
-    _create_admin_session(response, user_data)
+    _create_admin_session(response, user_data, secure=_is_https(request))
 
     logger.info(f"✅ 관리자 인증 성공: {settings.ADMIN_USERNAME}")
     return {"success": True, "message": "관리자 인증 완료"}

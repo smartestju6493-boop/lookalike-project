@@ -21,6 +21,7 @@ from tasks.db_tasks import (
     sync_mongo_to_es,
     refine_prices_task
 )
+from tasks.alerts import notify_slack_on_failure
 # .env 환경변수 로드
 load_dotenv()
 
@@ -35,12 +36,14 @@ default_args = {
     'start_date': datetime(2026, 2, 16),
     'retries': 1,
     'retry_delay': timedelta(minutes=5),
+    'on_failure_callback': notify_slack_on_failure,  # 재시도 소진 후 최종 실패 시 Slack 알림
 }
 
 with DAG(
     dag_id='fashion_total_pipeline',
     default_args=default_args,
     description='Crawl -> Spark -> Naver API -> YOLO -> Image Embed -> Mongo -> VLM(Text Embed) -> ES 통합 파이프라인',
+    # 정기 스케줄 없음: Airflow UI 또는 `airflow dags trigger fashion_total_pipeline`으로 실행
     schedule_interval=None,
     catchup=False,
     tags=['fashion', 'full_logic', 'integrated'],

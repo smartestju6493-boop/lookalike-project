@@ -1,0 +1,5 @@
+# 테스트·정적 검사 전용 의존성 (운영 이미지에는 미포함)
+-r requirements.txt
+pytest==8.3.4
+fakeredis==2.26.2
+ruff==0.8.6

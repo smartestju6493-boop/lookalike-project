@@ -7,6 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from PIL import Image
+from starlette.concurrency import run_in_threadpool
 
 from services.bootstrap import SearchRuntime
 from utils.parsers import parse_category
@@ -40,11 +41,28 @@ async def search(
     """이미지/텍스트 입력으로 ML 검색을 수행하고 후보 결과를 반환한다."""
     runtime = _get_runtime(request)
 
-    pil_img: Optional[Image.Image] = None
+    data: Optional[bytes] = None
     if image is not None:
         data = await image.read()
         if not data:
             raise HTTPException(status_code=400, detail="업로드된 이미지가 비어 있습니다.")
+
+    # 이미지 디코딩·임베딩·ES 조회는 모두 동기(CPU/GPU, 블로킹 I/O) 작업이다.
+    # async 핸들러에서 직접 호출하면 이벤트 루프가 멈춰 헬스체크까지 지연되므로 스레드풀로 넘긴다.
+    results = await run_in_threadpool(_run_search, runtime, data, text, category, gender)
+    return {"count": len(results), "results": results}
+
+
+def _run_search(
+    runtime: SearchRuntime,
+    data: Optional[bytes],
+    text: Optional[str],
+    category: Optional[str],
+    gender: Optional[str],
+) -> list:
+    """스레드풀에서 실행되는 동기 검색 본체."""
+    pil_img: Optional[Image.Image] = None
+    if data is not None:
         try:
             pil_img = Image.open(BytesIO(data)).convert("RGB")
         except Exception as exc:
@@ -71,7 +89,7 @@ async def search(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"검색 중 오류가 발생했습니다: {exc}") from exc
 
-    return {"count": len(results), "results": results}
+    return results
 
 
 @router.post("/predict_vector")

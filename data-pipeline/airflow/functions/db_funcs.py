@@ -1,6 +1,7 @@
 import os
 import json
 import requests
+import psycopg2
 from pathlib import Path
 from typing import Any
 from pymongo import MongoClient, UpdateOne

@@ -250,7 +250,7 @@ def main():
         print("-" * 60)
 
     # 최종 결과 CSV 저장
-if final_results:
+    if final_results:
         output_file = OUT_DIR / "naver_api_optimized_results.csv"
         
         with open(output_file, 'w', encoding='utf-8-sig', newline='') as f:

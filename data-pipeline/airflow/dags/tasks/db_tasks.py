@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 from airflow.decorators import task
 from functions.db_funcs import HDFSManager, MongoDBManager, ElasticSearchManager, PostgresManager
