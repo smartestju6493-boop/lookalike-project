@@ -16,7 +16,6 @@ from ..models.search import (
     SearchByTextRequest,
     SearchResultResponse,
     SimilarProductResponse,
-    SearchLogResponse,
     ImageSearchResponse,
     ProductResult,
     SearchHistoryItem,
@@ -575,33 +574,4 @@ async def search_by_text(
 
     except Exception as e:
         logger.error(f"텍스트 검색 실패: {e}")
-        raise HTTPException(status_code=500, detail="서버 오류")
-
-
-# ──────────────────────────────────────
-# 검색 로그 조회 (레거시 호환)
-# ──────────────────────────────────────
-@router.get("/logs/{user_id}", response_model=list[SearchLogResponse])
-async def get_search_logs(
-    user_id: str,
-    limit: int = Query(20, ge=1, le=100),
-):
-    """사용자의 최근 검색 기록 조회 (레거시 API)"""
-    try:
-        with get_pg_cursor() as cur:
-            cur.execute(
-                """
-                SELECT log_id, user_id, input_img_path, input_text,
-                       applied_category, gender, create_dt
-                FROM search_logs WHERE user_id = %s
-                ORDER BY create_dt DESC LIMIT %s
-                """,
-                (user_id, limit),
-            )
-            rows = cur.fetchall()
-
-        return [SearchLogResponse(**r) for r in rows]
-
-    except Exception as e:
-        logger.error(f"검색 로그 조회 실패: {e}")
         raise HTTPException(status_code=500, detail="서버 오류")

@@ -3,11 +3,12 @@ PostgreSQL(products 등 핵심 스키마) 및 MongoDB(비정형 텍스트) 혼�
 - 클라이언트 쇼핑몰 뷰 렌더링을 위해 기본 메타데이터와 상품 상세 설명, 관련 가격 정보를 애그리게이션(Aggregation)하여 제공함.
 - 사용자 경험 향상을 위한 '최근 본 상품', '좋아요' 등의 개별 유저 행동 기반 API도 함께 호스팅함.
 """
-from fastapi import APIRouter, HTTPException, Query, status, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
 import math
 import logging
 
 from ..database import get_pg_cursor, get_mongo_db, get_redis
+from .auth import require_admin
 from ..models.product import (
     ProductCreateRequest,
     ProductResponse,
@@ -333,7 +334,12 @@ async def get_product_detail(product_id: str):
 # ──────────────────────────────────────
 # 상품 등록
 # ──────────────────────────────────────
-@router.post("", response_model=ProductResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ProductResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
 async def create_product(req: ProductCreateRequest):
     """
     관리자용 백오피스 또는 연동 파이프라인에서 신규 상품의 메타데이터를 Postgresql에 밀어넣음.
@@ -374,7 +380,11 @@ async def create_product(req: ProductCreateRequest):
 # ──────────────────────────────────────
 # 상품 삭제
 # ──────────────────────────────────────
-@router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{product_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 async def delete_product(product_id: str):
     """
     판매 중단/어드민 삭제 시, 외래키 조건으로 결합된 가격, 히스토리, NoSQL 등을 롤백 캐스캐이드 삭제.

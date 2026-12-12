@@ -3,7 +3,7 @@ Elasticsearch에 누적된 시스템 로그를 조회 및 통계화하여 어드
 - 단일/개별 API 통신으로 발생하는 오버헤드를 막기 위해 msearch 기반의 복합 쿼리 엔드포인트를 제공함.
 - 장애 대응 및 사후 분석을 위해 에러 빈도 추적, 실시간 스트림, CSV 다운로드 등의 연계 기능을 포함.
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Optional, List, Dict
 from datetime import datetime, timedelta
 import time
@@ -14,10 +14,13 @@ from kafka.errors import KafkaError
 from ..services.log_collector import LogCollector, set_global_purge_time
 from ..services.slack_notifier import get_slack_notifier
 from ..services.auto_recovery import get_auto_recovery
+from .auth import require_admin
 
+# 로그 삭제(purge)·알림/자동복구 설정 변경 등 운영 기능 보호: 모든 엔드포인트에 관리자 세션 필수
 router = APIRouter(
     prefix="/api/logs",
     tags=["log"],
+    dependencies=[Depends(require_admin)],
     responses={404: {"description": "Not found"}},
 )
 

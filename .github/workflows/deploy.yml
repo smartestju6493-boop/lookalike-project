@@ -44,6 +44,16 @@ jobs:
             docker compose up -d --no-build
           fi
 
+          # 5. 코드 변경 반영: uvicorn --reload 미사용 → 변경된 서비스만 재시작
+          if echo "$CHANGED" | grep -qE "^web/"; then
+            echo "=== web/ 변경 감지: fastapi 재시작 ==="
+            docker compose restart fastapi
+          fi
+          if echo "$CHANGED" | grep -qE "^ml-models/"; then
+            echo "=== ml-models/ 변경 감지: ml-engine 재시작 ==="
+            docker compose restart ml-engine
+          fi
+
 # jobs:
 #   deploy-aws:
 #     name: AWS EC2 배포
