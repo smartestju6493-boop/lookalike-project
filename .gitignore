@@ -241,8 +241,9 @@ ml-models/api/app.py
 /hadoop-conf
 /hadoop-scripts
 
-# yolo 가중치 파일
-/weights
+# yolo 가중치 파일: 학습 산출물(last.pt 등) 실수 커밋 방지
+# 운영용 ml-models/weights/best.pt는 이미 추적 중이라 영향 없음 (교체 시 git add -f)
+ml-models/weights/*.pt
 
 # 평가지표 계산
 ml-models/search-evaluation/scripts

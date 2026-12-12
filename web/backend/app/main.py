@@ -412,7 +412,7 @@ async def team_page(request: Request):
     return templates.TemplateResponse("team.html", {"request": request})
 
 @app.get("/teams", response_class=HTMLResponse)
-async def team_page(request: Request):
+async def teams_page(request: Request):
     return templates.TemplateResponse("teams.html", {"request": request})
 
 

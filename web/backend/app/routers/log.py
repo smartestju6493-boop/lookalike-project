@@ -16,6 +16,10 @@ from ..services.slack_notifier import get_slack_notifier
 from ..services.auto_recovery import get_auto_recovery
 from .auth import require_admin
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 # 로그 삭제(purge)·알림/자동복구 설정 변경 등 운영 기능 보호: 모든 엔드포인트에 관리자 세션 필수
 router = APIRouter(
     prefix="/api/logs",
@@ -188,7 +192,7 @@ async def get_log_dashboard():
         return result
 
     except Exception as e:
-        print(f"Dashboard msearch 실패: {e}")
+        logger.error(f"Dashboard msearch 실패: {e}")
         return {
             "stats": {"by_level": {}, "by_service": {}},
             "trend": [],
@@ -439,7 +443,7 @@ async def get_log_stats():
         }
     except Exception as e:
         # 인덱스가 아직 없는 경우 등 예외 처리
-        print(f"Stats 조회 실패: {e}")
+        logger.error(f"Stats 조회 실패: {e}")
         return {
             "by_service": {},
             "by_level": {},
@@ -532,7 +536,7 @@ async def get_log_trend():
 
         return {"trend": trend}
     except Exception as e:
-        print(f"Trend 조회 실패: {e}")
+        logger.error(f"Trend 조회 실패: {e}")
         return {"trend": []}
 
 
@@ -607,7 +611,7 @@ async def get_top_errors(hours: int = Query(24, le=168)):
 
         return {"top_errors": top_errors}
     except Exception as e:
-        print(f"Top errors 조회 실패: {e}")
+        logger.error(f"Top errors 조회 실패: {e}")
         return {"top_errors": []}
 
 
@@ -667,7 +671,7 @@ async def get_service_health():
 
         return {"services": services}
     except Exception as e:
-        print(f"Service health 조회 실패: {e}")
+        logger.error(f"Service health 조회 실패: {e}")
         return {"services": []}
 
 
@@ -865,5 +869,5 @@ async def purge_all_logs():
             "message": "모든 에러 로그 데이터가 성공적으로 초기화되었습니다."
         }
     except Exception as e:
-        print(f"Log Purge Error: {e}")
+        logger.error(f"Log Purge Error: {e}")
         raise HTTPException(status_code=500, detail="로그 초기화 중 백엔드 오류가 발생했습니다.")
