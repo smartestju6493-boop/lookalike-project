@@ -26,7 +26,7 @@ TARGET_MAP = {
         "Outer": [
             "https://topten10.goodwearmall.com/display/category/list?dspCtgryNo=SSMA42A06",
             "https://topten10.goodwearmall.com/display/category/list?dspCtgryNo=SSMA42A03"
-        ]
+        ],
          "Top": [
              "https://topten10.goodwearmall.com/display/category/list?dspCtgryNo=SSMA42A02",
              "https://topten10.goodwearmall.com/display/category/list?dspCtgryNo=SSMA42A01",
@@ -41,7 +41,7 @@ TARGET_MAP = {
         "Outer": [
             "https://topten10.goodwearmall.com/display/category/list?dspCtgryNo=SSMA41A04A01",
             "https://topten10.goodwearmall.com/display/category/list?dspCtgryNo=SSMA41A02"
-        ]
+        ],
          "Top": [
              "https://topten10.goodwearmall.com/display/category/list?dspCtgryNo=SSMA41A01",
              "https://topten10.goodwearmall.com/display/category/list?dspCtgryNo=SSMA41A03"
